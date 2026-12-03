@@ -31,7 +31,7 @@ spec:
           secretName: wechatsecret
       restartPolicy: Always
 ---
-apiVersion: rbac.authorization.k8s.io/v1beta1
+apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: kubeedge-wechat-app
@@ -40,9 +40,8 @@ rules:
 - apiGroups: ["devices.kubeedge.io"]
   resources: ["devices"]
   verbs: ["get", "patch"]
-
 ---
-apiVersion: rbac.authorization.k8s.io/v1beta1
+apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: kubeedge-wechat-app-rbac
