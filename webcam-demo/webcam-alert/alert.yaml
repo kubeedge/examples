@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: webcam-alert, namespace: default}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: webcam-alert}
+rules:
+- apiGroups: ["devices.kubeedge.io"]
+  resources: ["devicestatuses"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: webcam-alert}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: webcam-alert}
+subjects: [{kind: ServiceAccount, name: webcam-alert, namespace: default}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: webcam-alert, namespace: default}
+spec:
+  replicas: 1                          # single writer for events.jsonl
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: webcam-alert}}
+  template:
+    metadata: {labels: {app: webcam-alert}}
+    spec:
+      serviceAccountName: webcam-alert
+      automountServiceAccountToken: true
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: node-role.kubernetes.io/edge, operator: DoesNotExist}
+      containers:
+      - name: alert
+        image: <registry>/webcam-alert:v1
+        args: ["--data-dir=/data", "--property=events"]
+        ports:
+        - {containerPort: 8080}
+        volumeMounts:
+        - {name: data, mountPath: /data}
+        resources:
+          requests: {cpu: 20m, memory: 32Mi}
+      volumes:
+      - {name: data, hostPath: {path: /var/lib/kubeedge/face-alerts, type: DirectoryOrCreate}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: webcam-alert, namespace: default}
+spec:
+  type: ClusterIP                      # reached in-cluster / via port-forward only
+  selector: {app: webcam-alert}
+  ports:
+  - {port: 8080, targetPort: 8080}

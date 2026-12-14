@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: webcam-rtsp, namespace: default}
+spec:
+  selector: {matchLabels: {app: webcam-rtsp}}
+  template:
+    metadata: {labels: {app: webcam-rtsp}}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role.kubernetes.io/edge: ""
+      tolerations:
+      - {key: node-role.kubernetes.io/edge, operator: Exists, effect: NoSchedule}
+      hostNetwork: true                  # control API :8765 and RTSP :8554 on the node loopback
+      containers:
+      - name: rtsp
+        image: <registry>/webcam-rtsp:v1
+        securityContext:
+          privileged: true               # /dev/video* (V4L2)
+        volumeMounts:
+        - {name: dev, mountPath: /dev}
+        resources:                       # one x264 ultrafast encode per webcam
+          requests: {cpu: 200m, memory: 64Mi}
+          limits: {cpu: "2", memory: 256Mi}
+      volumes:
+      - {name: dev, hostPath: {path: /dev, type: Directory}}

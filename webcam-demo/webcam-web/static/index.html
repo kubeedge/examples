@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webcams</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --text: #1d2330; --muted: #667085; --line: #dde1e8;
+    --accent: #2563eb; --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --chip: #eef1f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151c; --panel: #1b2029; --text: #e6e9ef; --muted: #98a2b3; --line: #2d3442;
+      --accent: #5b8def; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --chip: #262d3a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { margin: 0; font-size: 18px; }
+  #status { margin-left: auto; font-size: 13px; color: var(--muted); }
+  #status.err { color: var(--bad); }
+  main { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 16px; padding: 16px 20px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  h2 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; }
+  .card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card.off { opacity: .65; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row .grow { flex: 1; min-width: 0; }
+  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .chips { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .chip.present { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .chip.rec { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  .chip.pending { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .switch { position: relative; width: 44px; height: 24px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--line); border-radius: 24px; transition: .15s; cursor: pointer; }
+  .slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
+  .switch input:checked + .slider { background: var(--ok); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+  .switch input:disabled + .slider { opacity: .5; cursor: wait; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--chip); }
+  tr.cur { background: var(--chip); }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 12px 0 2px; color: var(--muted); font-size: 13px; }
+  .empty { color: var(--muted); padding: 16px 4px; }
+  .img-yes { color: var(--ok); } .img-no { color: var(--muted); }
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+  #modal[hidden] { display: none; }
+  #box { background: var(--panel); border-radius: 12px; max-width: min(960px, 100%); max-height: 100%; overflow: auto; padding: 14px; }
+  #shotwrap { min-height: 120px; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 8px; }
+  #shot { max-width: 100%; max-height: 70vh; display: block; }
+  #shotmsg { color: #cbd5e1; padding: 30px 16px; text-align: center; }
+  #meta { margin-top: 10px; font-size: 14px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+  #meta dt { color: var(--muted); } #meta dd { margin: 0; overflow-wrap: anywhere; }
+  .bar { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .bar .grow { flex: 1; font-weight: 600; }
+  #liveModal { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 11; }
+  #liveModal[hidden] { display: none; }
+  #liveBox { background: var(--panel); border-radius: 12px; width: min(960px, 100%); max-height: 100%; overflow: auto; padding: 14px; }
+  #livewrap { position: relative; background: #000; border-radius: 8px; min-height: 160px; }
+  #live { width: 100%; max-height: 70vh; display: block; background: #000; border-radius: 8px; }
+  #livemsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: #cbd5e1; pointer-events: none; }
+  #livemsg[hidden] { display: none; }
+  button.view { padding: 2px 10px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button { font: inherit; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text); cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Webcams</h1>
+  <span id="status">loading…</span>
+</header>
+
+<main>
+  <section>
+    <h2>Webcams</h2>
+    <div id="webcams"></div>
+  </section>
+  <section>
+    <h2 id="evTitle">Events</h2>
+    <div class="panel" id="evPanel"><div class="empty">Select a webcam.</div></div>
+  </section>
+</main>
+
+<div id="modal" hidden>
+  <div id="box">
+    <div class="bar">
+      <span class="grow" id="mTitle"></span>
+      <button id="prev" title="Newer (↑)">↑</button>
+      <button id="next" title="Older (↓)">↓</button>
+      <button id="close" title="Close (Esc)">✕</button>
+    </div>
+    <div id="shotwrap"><img id="shot" alt="event screenshot"><div id="shotmsg" hidden></div></div>
+    <dl id="meta"></dl>
+  </div>
+</div>
+
+<div id="liveModal" hidden>
+  <div id="liveBox">
+    <div class="bar">
+      <span class="grow" id="liveTitle"></span>
+      <button id="liveClose" title="Close (Esc)">✕</button>
+    </div>
+    <div id="livewrap"><video id="live" muted autoplay playsinline controls></video><div id="livemsg" hidden></div></div>
+  </div>
+</div>
+
+<!-- hls.js: put it next to this file (the web.dockerfile downloads it); Safari plays HLS natively -->
+<script src="hls.min.js"></script>
+<script>
+"use strict";
+const REFRESH_MS = 3000;
+const PENDING_MS = 1000;     // faster refresh while a stream change is being applied
+const PENDING_FOR_MS = 60000;
+let fastUntil = 0;
+let selected = null;          // webcam id "<ns>/<name>"
+let webcams = [];
+let events = [];             // the events of the current page
+let page = 0;                // 0-based page of the selected webcam's list
+let evTotal = 0;             // events of that webcam in all pages
+const PAGE_SIZE = 20;
+let current = -1;             // index of the event shown in the viewer, -1 = closed
+let currentId = null;         // its event id: the list refreshes and indices shift
+let shotTimer = null;
+const busy = new Set();       // webcam ids with a toggle request in flight
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function setStatus(msg, isErr) {
+  const s = $("status");
+  s.textContent = msg;
+  s.className = isErr ? "err" : "";
+}
+// Absolute URLs without credentials: if the page was opened as http://user:pass@host/,
+// relative URLs inherit those credentials and Firefox rejects fetch() with
+// "is an url with embedded credentials". location.origin never contains them.
+const abs = (path) => location.origin + path;
+
+async function api(path, opts) {
+  const r = await fetch(abs(path), opts);
+  if (!r.ok) {
+    let msg = r.status + " " + r.statusText;
+    try { const j = await r.json(); if (j.error) msg = j.error; } catch (_) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+// ---------- webcams ----------
+async function loadWebcams() {
+  webcams = await api("/api/webcams");
+  if (selected && !webcams.some((w) => w.id === selected)) selected = null;
+  if (!selected && webcams.length) selected = webcams[0].id;
+  renderWebcams();
+}
+
+function renderWebcams() {
+  const root = $("webcams");
+  root.replaceChildren();
+  if (!webcams.length) { root.append(el("div", "empty", "No webcams found.")); return; }
+  for (const w of webcams) {
+    const on = w.stream_desired === "on";
+    const card = el("div", "card" + (w.id === selected ? " sel" : "") + (on ? "" : " off"));
+    card.addEventListener("click", () => selectWebcam(w.id));
+
+    const row = el("div", "row");
+    const grow = el("div", "grow");
+    grow.append(el("div", "name", w.name), el("div", "sub", w.node ? "node " + w.node : w.namespace));
+    const view = el("button", "view", "▶ View");
+    view.disabled = !w.live_view || w.stream_desired !== "on" || w.stream_reported !== "on";
+    view.title = !w.live_view ? "live view is not enabled on the server (--hls-url)"
+      : view.disabled ? "turn the stream on first" : "watch the live stream";
+    view.addEventListener("click", (e) => { e.stopPropagation(); openLive(w); });
+    const sw = el("label", "switch");
+    sw.addEventListener("click", (e) => e.stopPropagation());
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = on;
+    input.disabled = busy.has(w.id);
+    input.addEventListener("change", () => toggle(w, input.checked));
+    sw.append(input, el("span", "slider"));
+    row.append(grow, view, sw);
+
+    const chips = el("div", "chips");
+    chips.append(el("span", "chip" + (w.presence === "present" ? " present" : ""),
+      w.presence === "present" ? "present · " + w.faces + " face(s)" : "nobody"));
+    if (w.control_reported === "recording") chips.append(el("span", "chip rec", "recording"));
+    const reported = w.stream_reported || "unknown";
+    if (reported !== w.stream_desired)
+      chips.append(el("span", "chip pending", "applying: stream " + (w.stream_desired || "?") + " (now " + reported + ")"));
+    else
+      chips.append(el("span", "chip", "stream " + reported));
+
+    card.append(row, chips);
+    root.append(card);
+  }
+}
+
+async function toggle(w, wantOn) {
+  fastUntil = Date.now() + PENDING_FOR_MS;
+  busy.add(w.id);
+  renderWebcams();
+  try {
+    await api("/api/webcams/" + encodeURIComponent(w.namespace) + "/" + encodeURIComponent(w.name) + "/stream", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ value: wantOn ? "on" : "off" }),
+    });
+    setStatus("stream " + (wantOn ? "on" : "off") + " requested for " + w.name);
+  } catch (e) {
+    setStatus("could not change " + w.name + ": " + e.message, true);
+  } finally {
+    busy.delete(w.id);
+    await loadWebcams().catch(() => {});
+  }
+}
+
+function selectWebcam(id) {
+  selected = id;
+  page = 0;
+  renderWebcams();
+  loadEvents().catch((e) => setStatus(e.message, true));
+}
+
+// ---------- events ----------
+async function loadEvents() {
+  const w = webcams.find((x) => x.id === selected);
+  if (!w) { events = []; evTotal = 0; renderEvents(); return; }
+  const r = await api("/api/webcams/" + encodeURIComponent(w.namespace) + "/" + encodeURIComponent(w.name) +
+    "/events?limit=" + PAGE_SIZE + "&offset=" + (page * PAGE_SIZE));
+  events = r.events || [];
+  evTotal = r.total || 0;
+  const pages = Math.max(1, Math.ceil(evTotal / PAGE_SIZE));
+  if (page > pages - 1) { page = pages - 1; return loadEvents(); }   // the list got shorter
+  if (currentId) {
+    current = events.findIndex((e) => e.event_id === currentId);
+    if (current < 0) { closeViewer(); return; }   // rolled out of the list
+  }
+  renderEvents();
+  if (current >= 0) updateViewerFromList();
+}
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return isNaN(d) ? ts : d.toLocaleString();
+}
+
+function renderEvents() {
+  $("evTitle").textContent = selected ? "Events · " + selected : "Events";
+  const panel = $("evPanel");
+  panel.replaceChildren();
+  if (!selected) { panel.append(el("div", "empty", "Select a webcam.")); return; }
+  if (!events.length) { panel.append(el("div", "empty", "No events yet.")); return; }
+  const table = el("table");
+  const thead = el("thead"); const hr = el("tr");
+  for (const h of ["Time", "Event", "Faces", "Screenshot"]) hr.append(el("th", "", h));
+  thead.append(hr);
+  const tbody = el("tbody");
+  events.forEach((e, i) => {
+    const tr = el("tr", i === current ? "cur" : "");
+    tr.append(el("td", "", fmtTime(e.ts)), el("td", "", e.type || ""),
+      el("td", "", (e.faces_before ?? "?") + " → " + (e.faces ?? "?")),
+      el("td", e.image_ready ? "img-yes" : "img-no", e.image_ready ? "✓ view" : "pending"));
+    tr.addEventListener("click", () => openViewer(i));
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  panel.append(table);
+  renderPager(panel);
+}
+
+function renderPager(panel) {
+  const pages = Math.max(1, Math.ceil(evTotal / PAGE_SIZE));
+  if (pages <= 1) return;
+  const btn = (label, target, disabled, title) => {
+    const b = el("button", "", label);
+    b.disabled = disabled;
+    b.title = title;
+    b.addEventListener("click", () => gotoPage(target));
+    return b;
+  };
+  const first = page === 0, last = page >= pages - 1;
+  const bar = el("div", "pager");
+  bar.append(btn("«", 0, first, "newest"), btn("‹", page - 1, first, "newer"),
+    el("span", "", "Page " + (page + 1) + " of " + pages + " · " + evTotal + " events"),
+    btn("›", page + 1, last, "older"), btn("»", pages - 1, last, "oldest"));
+  panel.append(bar);
+}
+
+async function gotoPage(p) {
+  if (currentId) closeViewer();
+  page = Math.max(0, p);
+  await loadEvents().catch((e) => setStatus(e.message, true));
+}
+
+// previous / next event in the viewer; continues onto the neighbouring page
+async function stepViewer(delta) {
+  const i = current + delta;
+  if (i >= 0 && i < events.length) { openViewer(i); return; }
+  const pages = Math.max(1, Math.ceil(evTotal / PAGE_SIZE));
+  const target = page + (delta > 0 ? 1 : -1);
+  if (target < 0 || target >= pages) return;
+  await gotoPage(target);
+  if (events.length) openViewer(delta > 0 ? 0 : events.length - 1);
+}
+
+// ---------- live view (HLS through webcam-web, which reaches the edge via EdgeMesh) ----------
+let hls = null;
+function openLive(w) {
+  const v = $("live"), msg = $("livemsg");
+  closeLive(true);
+  $("liveTitle").textContent = "Live · " + w.name + (w.node ? " (" + w.node + ")" : "");
+  $("liveModal").hidden = false;
+  msg.hidden = false;
+  msg.textContent = "Connecting… the first picture can take several seconds";
+  const src = abs("/api/webcams/" + encodeURIComponent(w.namespace) + "/" +
+    encodeURIComponent(w.name) + "/hls/index.m3u8");
+  if (window.Hls && Hls.isSupported()) {
+    hls = new Hls({ manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 1000, levelLoadingMaxRetry: 6 });
+    hls.on(Hls.Events.ERROR, (_, d) => {
+      if (!d.fatal) return;
+      msg.hidden = false;
+      msg.textContent = "Live view failed: " + (d.details || d.type) +
+        ". Is the stream on, and is EdgeMesh reaching the edge node? (see README)";
+    });
+    hls.loadSource(src);
+    hls.attachMedia(v);
+  } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
+    v.src = src;
+  } else {
+    msg.textContent = "This browser cannot play HLS and hls.min.js was not found next to the page.";
+    return;
+  }
+  v.play().catch(() => {});
+}
+function closeLive(keepOpen) {
+  if (hls) { hls.destroy(); hls = null; }
+  const v = $("live");
+  v.pause(); v.removeAttribute("src"); v.load();
+  if (!keepOpen) $("liveModal").hidden = true;
+}
+$("live").addEventListener("playing", () => { $("livemsg").hidden = true; });
+$("liveClose").addEventListener("click", () => closeLive());
+$("liveModal").addEventListener("click", (e) => { if (e.target === $("liveModal")) closeLive(); });
+
+// ---------- screenshot viewer ----------
+function openViewer(i) {
+  if (i < 0 || i >= events.length) return;
+  current = i;
+  currentId = events[i].event_id;
+  $("modal").hidden = false;
+  showShot();
+  renderEvents();
+}
+function closeViewer() {
+  current = -1;
+  currentId = null;
+  clearTimeout(shotTimer);
+  $("modal").hidden = true;
+  renderEvents();
+}
+function updateViewerFromList() {
+  // the list refreshes while the viewer is open; keep it on the same event
+  const e = events[current];
+  if (!e) return;
+  if (!$("shot").getAttribute("src") && e.image_ready) showShot();
+}
+
+function showShot(attempt) {
+  const e = events[current];
+  if (!e) return;
+  clearTimeout(shotTimer);
+  attempt = attempt || 0;
+  $("mTitle").textContent = (e.type || "event") + " · " + fmtTime(e.ts);
+
+  const meta = $("meta");
+  meta.replaceChildren();
+  const add = (k, v) => { meta.append(el("dt", "", k), el("dd", "", String(v))); };
+  add("Webcam", e.webcam || selected);
+  add("Node", e.node || "?");
+  add("Faces", (e.faces_before ?? "?") + " → " + (e.faces ?? "?"));
+  add("Event id", e.event_id || "?");
+
+  const img = $("shot"), msg = $("shotmsg");
+  img.onload = () => { msg.hidden = true; img.hidden = false; };
+  img.onerror = () => {
+    img.hidden = true; img.removeAttribute("src");
+    msg.hidden = false;
+    msg.textContent = attempt < 15
+      ? "Screenshot not uploaded yet, retrying…"
+      : "No screenshot available for this event.";
+    if (attempt < 15) shotTimer = setTimeout(() => showShot(attempt + 1), 2000);
+  };
+  if (e.image_url) {
+    msg.hidden = true;
+    img.hidden = false;
+    img.src = abs(e.image_url + (attempt ? "?r=" + attempt : ""));
+  } else {
+    img.hidden = true; img.removeAttribute("src");
+    msg.hidden = false; msg.textContent = "No screenshot available for this event.";
+  }
+}
+
+$("close").addEventListener("click", closeViewer);
+$("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeViewer(); });
+$("prev").addEventListener("click", () => stepViewer(-1));
+$("next").addEventListener("click", () => stepViewer(1));
+document.addEventListener("keydown", (e) => {
+  if (!$("liveModal").hidden) { if (e.key === "Escape") closeLive(); return; }
+  if ($("modal").hidden) return;
+  if (e.key === "Escape") closeViewer();
+  else if (e.key === "ArrowUp") { e.preventDefault(); stepViewer(-1); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); stepViewer(1); }
+});
+
+// ---------- refresh loop ----------
+async function tick() {
+  try {
+    await loadWebcams();
+    await loadEvents();
+    setStatus("updated " + new Date().toLocaleTimeString());
+  } catch (e) {
+    setStatus(e.message, true);
+  }
+}
+tick();
+setInterval(tick, REFRESH_MS);
+
+// After a switch is flipped, poll the webcam list every second (for at most a minute) until the
+// reported stream state matches the desired one, so the View button turns on as soon as the edge
+// has reported "on" instead of up to REFRESH_MS later.
+let fastBusy = false;
+setInterval(async () => {
+  if (fastBusy || Date.now() > fastUntil) return;
+  if (!webcams.some((w) => (w.stream_reported || "") !== (w.stream_desired || ""))) return;
+  fastBusy = true;
+  try { await loadWebcams(); } catch (e) { /* the normal refresh reports errors */ } finally { fastBusy = false; }
+}, PENDING_MS);
+</script>
+</body>
+</html>

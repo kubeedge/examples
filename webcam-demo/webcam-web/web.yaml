@@ -1,0 +1,98 @@
+# Secret: CHANGE THE VALUES. upload-token is shared with the edge detectors
+# (detector.yaml reads it); ui-user / ui-password enable basic auth for the UI
+# (delete both keys to run the UI without auth).
+apiVersion: v1
+kind: Secret
+metadata: {name: webcam-web, namespace: default}
+type: Opaque
+stringData:
+  upload-token: change-me-long-random-string
+  ui-user: admin
+  ui-password: change-me
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: webcam-web, namespace: default}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: webcam-web}
+rules:
+- apiGroups: ["devices.kubeedge.io"]
+  resources: ["devices"]
+  verbs: ["get", "list", "patch"]      # patch: stream on/off
+- apiGroups: ["devices.kubeedge.io"]
+  resources: ["devicestatuses"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: webcam-web}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: webcam-web}
+subjects: [{kind: ServiceAccount, name: webcam-web, namespace: default}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: webcam-web, namespace: default}
+spec:
+  replicas: 1                          # screenshots are stored on this node's hostPath
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: webcam-web}}
+  template:
+    metadata: {labels: {app: webcam-web}}
+    spec:
+      serviceAccountName: webcam-web
+      automountServiceAccountToken: true
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: node-role.kubernetes.io/edge, operator: DoesNotExist}
+      containers:
+      - name: web
+        image: <registry>/webcam-web:v1
+        args:
+        - --alert-url=http://webcam-alert:8080
+        - --model=usb-webcam
+        - --image-keep=168h              # screenshots older than 7 days are deleted
+        # live view: HLS of a webcam's node, reached through EdgeMesh (Service webcam-hls-<node>,
+        # created by webcam-rtsp/apply-nodes.sh). Remove this line to disable the View button.
+        - --hls-url=http://webcam-hls-{node}.default.svc.cluster.local:8888
+        env:
+        - name: UPLOAD_TOKEN
+          valueFrom: {secretKeyRef: {name: webcam-web, key: upload-token}}
+        - name: UI_USER
+          valueFrom: {secretKeyRef: {name: webcam-web, key: ui-user, optional: true}}
+        - name: UI_PASSWORD
+          valueFrom: {secretKeyRef: {name: webcam-web, key: ui-password, optional: true}}
+        ports:
+        - {name: ui, containerPort: 8080}
+        - {name: ingest, containerPort: 8081}
+        readinessProbe:
+          httpGet: {path: /healthz, port: 8080}
+        volumeMounts:
+        - {name: data, mountPath: /data}
+        resources:
+          requests: {cpu: 20m, memory: 32Mi}
+          limits: {memory: 256Mi}
+      volumes:
+      - {name: data, hostPath: {path: /var/lib/kubeedge/webcam-images, type: DirectoryOrCreate}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: webcam-web, namespace: default}
+spec:
+  type: NodePort
+  selector: {app: webcam-web}
+  ports:
+  - {name: ui, port: 8080, targetPort: ui, nodePort: 30080}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: webcam-web-ingest, namespace: default}
+spec:
+  type: NodePort                       # edge detectors upload screenshots here
+  selector: {app: webcam-web}
+  ports:
+  - {name: ingest, port: 8081, targetPort: ingest, nodePort: 30081}
