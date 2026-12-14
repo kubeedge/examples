@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: webcam-detector, namespace: default}
+spec:
+  selector: {matchLabels: {app: webcam-detector}}
+  template:
+    metadata: {labels: {app: webcam-detector}}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role.kubernetes.io/edge: ""
+      tolerations:
+      - {key: node-role.kubernetes.io/edge, operator: Exists, effect: NoSchedule}
+      hostNetwork: true                  # reads RTSP from, and answers the Mapper on, the node loopback
+      containers:
+      - name: detector
+        image: <registry>/webcam-detector:v1
+        args:
+        - --fps=30
+        - --proc-width=320
+        - --score=0.85
+        - --window=9
+        - --confirm=6
+        - --event-keep=86400             # JPEGs that could not be uploaded are deleted after 24 h
+        - --upload-url=http://<cloud-node-ip>:30081 # webcam-web ingest NodePort; JPEGs are uploaded, then deleted here
+        env:
+        - name: UPLOAD_TOKEN
+          valueFrom: {secretKeyRef: {name: webcam-web, key: upload-token}}
+        volumeMounts:
+        - {name: recordings, mountPath: /var/lib/kubeedge/face-detect}
+        resources:                       # CPU-only inference
+          requests: {cpu: 300m, memory: 128Mi}
+          limits: {cpu: "2", memory: 512Mi}
+      volumes:
+      - {name: recordings, hostPath: {path: /var/lib/kubeedge/face-detect, type: DirectoryOrCreate}}
+

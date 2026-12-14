@@ -1,0 +1,52 @@
+# Per-node webcam-rtsp. Rendered once per edge node by apply-nodes.sh
+# (__NODE__ = node name, __SLUG__ = node name lowercased with "." -> "-").
+#
+# Why one DaemonSet per node: the live view goes cloud -> edge through
+# EdgeMesh, and a Service load-balances over all of its pods. webcam-web needs
+# the HLS server of the node that owns the webcam, so every node gets its own
+# Service (webcam-hls-<slug>) selecting only that node's pod.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: webcam-rtsp-__SLUG__, namespace: default}
+spec:
+  selector: {matchLabels: {app: webcam-rtsp, webcam-node: __SLUG__}}
+  template:
+    metadata: {labels: {app: webcam-rtsp, webcam-node: __SLUG__}}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role.kubernetes.io/edge: ""
+        kubernetes.io/hostname: __NODE__
+      tolerations:
+      - {key: node-role.kubernetes.io/edge, operator: Exists, effect: NoSchedule}
+      hostNetwork: true                  # control API :8765 and RTSP :8554 on the node loopback
+      containers:
+      - name: rtsp
+        image: <registry>/webcam-rtsp:v1
+        # HLS (live view) listens on the node address so that EdgeMesh can reach it.
+        # It is read-only and unauthenticated: firewall 8888 to the EdgeMesh/cluster network.
+        args: ["--hls-listen=0.0.0.0:8888"]
+        ports:
+        - {name: http-hls, containerPort: 8888, hostPort: 8888}
+        securityContext:
+          privileged: true               # /dev/video* (V4L2)
+        volumeMounts:
+        - {name: dev, mountPath: /dev}
+        resources:                       # one x264 ultrafast encode per webcam
+          requests: {cpu: 200m, memory: 64Mi}
+          limits: {cpu: "2", memory: 256Mi}
+      volumes:
+      - {name: dev, hostPath: {path: /dev, type: Directory}}
+---
+# Reached by webcam-web as http://webcam-hls-__SLUG__.default.svc.cluster.local:8888
+# (EdgeMesh carries it to the edge node). A normal ClusterIP Service with a
+# NAMED port "http-<suffix>" (EdgeMesh needs the protocol in the port name).
+# Do NOT add the label service.edgemesh.kubeedge.io/service-proxy-name: it makes
+# EdgeMesh skip the Service.
+apiVersion: v1
+kind: Service
+metadata: {name: webcam-hls-__SLUG__, namespace: default}
+spec:
+  selector: {app: webcam-rtsp, webcam-node: __SLUG__}
+  ports:
+  - {name: http-hls, port: 8888, targetPort: http-hls, protocol: TCP}

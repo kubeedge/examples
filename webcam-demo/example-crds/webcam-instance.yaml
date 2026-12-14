@@ -1,0 +1,125 @@
+apiVersion: devices.kubeedge.io/v1beta1
+kind: Device
+metadata:
+  name: edge1-cam-usb1
+  namespace: default
+spec:
+  deviceModelRef:
+    name: usb-webcam
+  nodeName: anode-ultraman
+  protocol:
+    protocolName: v4l2
+    configData:
+      devicePath: /dev/v4l/by-path/pci-0000:00:1d.0-usb-0:1.3:1.0-video-index0
+      width: 640
+      height: 480
+      fps: 30
+      inputFormat: mjpeg      # uncomment if the webcam needs MJPEG to reach the fps
+  properties:
+  - name: faces
+    collectCycle: 2000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: faces}
+  - name: presence
+    collectCycle: 2000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: presence}
+  - name: events
+    collectCycle: 1000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: events}
+  - name: stream
+    desired:
+      value: "on"
+    collectCycle: 5000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: stream}
+  - name: control
+    desired:
+      value: idle
+    collectCycle: 3000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: control}
+  - name: saveFrame
+    reportToCloud: false
+    visitors:
+      protocolName: v4l2
+      configData: {kind: snap, format: jpg, outputDir: /var/lib/kubeedge/face-detect/frames/edge1-cam-usb1, frameCount: 3600, frameInterval: 0, keepSeconds: 3600}
+  - name: saveVideo
+    reportToCloud: false
+    visitors:
+      protocolName: v4l2
+      configData: {kind: video, format: mp4, outputDir: /var/lib/kubeedge/face-detect/videos/edge1-cam-usb1, frameCount: 300, videoNum: 12, keepSeconds: 3600}
+---
+apiVersion: devices.kubeedge.io/v1beta1
+kind: Device
+metadata:
+  name: edge1-cam-usb2
+  namespace: default
+spec:
+  deviceModelRef:
+    name: usb-webcam
+  nodeName: anode-ultraman
+  protocol:
+    protocolName: v4l2
+    configData:
+      devicePath: /dev/v4l/by-path/pci-0000:00:1d.0-usb-0:1.4:1.0-video-index0
+      width: 640
+      height: 480
+      fps: 30
+      inputFormat: mjpeg      # uncomment if the webcam needs MJPEG to reach the fps
+  properties:
+  - name: faces
+    collectCycle: 2000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: faces}
+  - name: presence
+    collectCycle: 2000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: presence}
+  - name: events
+    collectCycle: 1000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: events}
+  - name: stream
+    desired:
+      value: "on"
+    collectCycle: 5000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: stream}
+  - name: control
+    desired:
+      value: idle
+    collectCycle: 3000
+    reportToCloud: true
+    visitors:
+      protocolName: v4l2
+      configData: {kind: control}
+  - name: saveFrame
+    reportToCloud: false
+    visitors:
+      protocolName: v4l2
+      configData: {kind: snap, format: jpg, outputDir: /var/lib/kubeedge/face-detect/frames/edge1-cam-usb2, frameCount: 3600, frameInterval: 0, keepSeconds: 3600}
+  - name: saveVideo
+    reportToCloud: false
+    visitors:
+      protocolName: v4l2
+      configData: {kind: video, format: mp4, outputDir: /var/lib/kubeedge/face-detect/videos/edge1-cam-usb2, frameCount: 300, videoNum: 12, keepSeconds: 3600}

@@ -1,0 +1,36 @@
+apiVersion: devices.kubeedge.io/v1beta1
+kind: DeviceModel
+metadata:
+  name: usb-webcam
+  namespace: default
+spec:
+  protocol: v4l2
+  properties:
+  - name: faces
+    description: stable face count (reported by the mapper from the detector)
+    type: INT
+    accessMode: ReadOnly
+  - name: presence
+    description: absent | present (reported by the mapper from the detector)
+    type: STRING
+    accessMode: ReadOnly
+  - name: events
+    description: JSON array of the latest face-count events (reported; the cloud alert service records them)
+    type: STRING
+    accessMode: ReadOnly
+  - name: stream
+    description: on | off (desired on the Device CR; the mapper starts/stops the RTSP stream)
+    type: STRING
+    accessMode: ReadWrite
+  - name: control
+    description: idle | recording (desired by the controller, reported by the mapper)
+    type: STRING
+    accessMode: ReadWrite
+  - name: saveFrame
+    description: framework stream handler, saves JPEG frames from the 1 fps RTSP path locally
+    type: STREAM
+    accessMode: ReadOnly
+  - name: saveVideo
+    description: framework stream handler, saves MP4 segments from the RTSP path locally
+    type: STREAM
+    accessMode: ReadOnly
